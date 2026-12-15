@@ -11,6 +11,13 @@ name: release
 on:
   push:
     tags: ["v*"]
+  # Re-run only the npm job for an existing release (Actions > release > Run
+  # workflow, from main; tag is e.g. v0.1.2). GoReleaser can't be repeated.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to publish to npm"
+        required: true
 permissions:
   contents: write   # the GitHub release
   packages: write   # ghcr.io
@@ -18,6 +25,7 @@ permissions:
 
 jobs:
   release:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     environment: release
     steps:
@@ -44,15 +52,36 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+
+  # Its own job so a failed npm publish can be re-run without repeating the
+  # release. The archives come from the GitHub release GoReleaser created.
+  npm:
+    needs: release
+    if: ${{ !cancelled() && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write   # trusted publishing and provenance
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
       - name: npm with trusted publishing support
         run: npm install -g npm@^11.5.1
+      - name: download the release archives
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.tar.gz' --pattern '*.zip' --dir dist
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: publish npm packages
-        run: node npm/publish.mjs "${GITHUB_REF_NAME#v}"
+        run: node npm/publish.mjs "${TAG#v}"
       - name: smoke-test the published npm package
         run: |
           sleep 30
-          npx --yes "@getculvert/culvert@${GITHUB_REF_NAME#v}" --version
+          npx --yes "@getculvert/culvert@${TAG#v}" --version
