@@ -1,0 +1,97 @@
+# GoReleaser config (client.md A10). Runs from .github/workflows/release.yml on
+# a v* tag: static binaries for every A1 platform, archives, checksums.txt,
+# a keyless cosign signature on the checksums, SBOMs, the Homebrew tap and the
+# multi-arch image ghcr.io/getculvert/culvert. npm is published afterwards by
+# npm/publish.mjs from the same archives.
+version: 2
+project_name: culvert
+
+before:
+  hooks:
+    - go mod verify
+
+builds:
+  - id: culvert
+    main: ./cmd/culvert
+    binary: culvert
+    env: [CGO_ENABLED=0]
+    goos: [darwin, linux, windows]
+    goarch: [amd64, arm64, arm]
+    goarm: ["7"]
+    ignore:
+      - { goos: darwin, goarch: arm }
+      - { goos: windows, goarch: arm }
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{ .Version }}"]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: culvert
+    formats: [tar.gz]
+    format_overrides:
+      - { goos: windows, formats: [zip] }
+    # culvert_1.2.3_linux_armv7.tar.gz; install.sh and npm/publish.mjs rely on this.
+    name_template: "culvert_{{ .Version }}_{{ .Os }}_{{ .Arch }}{{ if .Arm }}v{{ .Arm }}{{ end }}"
+    files: [LICENSE, README.md]
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+sboms:
+  - artifacts: archive
+
+# Keyless: the certificate names this repository's release workflow.
+signs:
+  - cmd: cosign
+    signature: "${artifact}.sigstore.json"
+    args: ["sign-blob", "--bundle=${signature}", "${artifact}", "--yes"]
+    artifacts: checksum
+
+homebrew_casks:
+  - name: culvert
+    binaries: [culvert]
+    repository:
+      owner: getCulvert
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    homepage: https://getculvert.com
+    description: Give a local app a public HTTPS URL
+    license: MIT
+    # The binary isn't notarized yet (A10: phase 2), so clear the quarantine flag.
+    hooks:
+      post:
+        install_steps: |
+          run "/bin/sh", args: ["-c", "command -v xattr >/dev/null 2>&1 && xattr -dr com.apple.quarantine '{{ .StagedPath }}/culvert' || true"]
+
+dockers_v2:
+  - id: culvert
+    ids: [culvert]
+    dockerfile: Dockerfile
+    images: ["ghcr.io/getculvert/culvert"]
+    tags:
+      - "{{ .Version }}"
+      - "{{ if not .Prerelease }}latest{{ end }}" # empty tags are skipped
+    platforms: [linux/amd64, linux/arm64, linux/arm/v7]
+    labels:
+      "org.opencontainers.image.title": "culvert"
+      "org.opencontainers.image.description": "Give a local app a public HTTPS URL"
+      "org.opencontainers.image.source": "https://github.com/getCulvert/Culvert"
+      "org.opencontainers.image.version": "{{ .Version }}"
+      "org.opencontainers.image.revision": "{{ .FullCommit }}"
+      "org.opencontainers.image.created": "{{ .Date }}"
+      "org.opencontainers.image.licenses": "MIT"
+
+release:
+  github:
+    owner: getCulvert
+    name: Culvert
+  prerelease: auto
+  footer: |
+    Verify a download: `sha256sum -c checksums.txt --ignore-missing`, and the checksums' signature with
+    `cosign verify-blob --bundle checksums.txt.sigstore.json --certificate-identity-regexp '^https://github.com/getCulvert/Culvert/' --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt`.
+
+changelog:
+  use: github
+  filters:
+    exclude: ["^docs:", "^test:", "^ci:"]

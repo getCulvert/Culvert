@@ -1,0 +1,13 @@
+{
+  "name": "@getculvert/culvert",
+  "version": "0.0.0",
+  "description": "Give a local app a public HTTPS URL: npx @getculvert/culvert http 3000",
+  "homepage": "https://getculvert.com",
+  "repository": { "type": "git", "url": "git+https://github.com/getCulvert/Culvert.git", "directory": "npm/culvert" },
+  "license": "MIT",
+  "keywords": ["tunnel", "localhost", "webhook", "https", "ngrok-alternative", "culvert"],
+  "bin": { "culvert": "bin/culvert.js" },
+  "files": ["bin/culvert.js", "README.md"],
+  "engines": { "node": ">=18" },
+  "optionalDependencies": {}
+}
