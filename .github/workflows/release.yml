@@ -1,0 +1,56 @@
+# Release on a v* tag (client.md A10): GoReleaser builds and publishes the
+# GitHub release (archives, checksums, cosign signature, SBOMs), the Homebrew
+# tap and ghcr.io/getculvert/culvert, then npm/publish.mjs publishes npm.
+#
+# Secrets: HOMEBREW_TAP_TOKEN (contents:write on getCulvert/homebrew-tap),
+# NPM_TOKEN (publish rights on the @getculvert scope). GITHUB_TOKEN covers the
+# release and ghcr.io; cosign signs keylessly with this workflow's identity.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write   # the GitHub release
+  packages: write   # ghcr.io
+  id-token: write   # keyless cosign and npm provenance
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: go test -count=1 ./...
+      - uses: sigstore/cosign-installer@v3
+      - uses: anchore/sbom-action/download-syft@v0
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          version: "~> v2"
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: publish npm packages
+        run: node npm/publish.mjs "${GITHUB_REF_NAME#v}"
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: smoke-test the published npm package
+        run: |
+          sleep 30
+          npx --yes "@getculvert/culvert@${GITHUB_REF_NAME#v}" --version
