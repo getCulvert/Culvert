@@ -1,0 +1,93 @@
+// Culvert wire protocol, v1. Shared by the client and the edge (client.md A7).
+// Control stream = stream 0; messages are length-prefixed.
+syntax = "proto3";
+package culvert.v1;
+option go_package = "github.com/getCulvert/Culvert/pkg/protocol;protocol";
+
+enum Proto { PROTO_UNSPECIFIED = 0; HTTP = 1; TCP = 2; UDP = 3; }
+
+message Hello {
+  uint32 protocol_version = 1;
+  string client_version = 2;
+  string os = 3;
+  string arch = 4;
+  string token = 5;
+  string resume_session_id = 6;
+}
+
+message Limits {
+  uint32 max_tunnels = 1;
+  uint64 bandwidth_bytes_month = 2;
+  uint32 max_subdomains = 3;
+  uint32 max_custom_domains = 4;
+}
+
+message Account { string email = 1; string plan = 2; }
+
+message Welcome {
+  string session_id = 1;
+  Account account = 2;
+  Limits limits = 3;
+  int64 server_time_unix_ms = 4;
+}
+
+enum ErrorCode {
+  ERROR_UNSPECIFIED = 0;
+  AUTH = 1;
+  LIMIT_TUNNELS = 2;
+  SUBDOMAIN_TAKEN = 3;
+  SUBDOMAIN_NOT_ALLOWED = 4;
+  FEATURE_DISABLED = 5;
+  SUSPENDED = 6;
+  PROTOCOL_VERSION = 7;
+}
+
+message Error { ErrorCode code = 1; string message = 2; }
+
+message OpenTunnel {
+  string local_id = 1;
+  Proto proto = 2;
+  string requested_subdomain = 3;
+  string custom_domain = 4; // phase 5
+}
+
+message TunnelOpened { string local_id = 1; string tunnel_id = 2; string public_url = 3; }
+message CloseTunnel { string tunnel_id = 1; }
+
+enum NoticeKind {
+  NOTICE_UNSPECIFIED = 0;
+  BANDWIDTH_80 = 1;
+  BANDWIDTH_100 = 2;
+  NOTICE_SUSPENDED = 3;
+  MAINTENANCE = 4;
+  UPGRADE_AVAILABLE = 5;
+}
+
+message Notice { NoticeKind kind = 1; string message = 2; }
+message GoAway { string reason = 1; uint32 reconnect_after_ms = 2; }
+message Ping { uint64 nonce = 1; }
+message Pong { uint64 nonce = 1; }
+
+// First frame on every edge-opened data stream.
+message StreamHeader {
+  string tunnel_id = 1;
+  string remote_addr = 2;
+  Proto proto = 3;
+  bool tls = 4;
+}
+
+// Envelope for the control stream.
+message Control {
+  oneof msg {
+    Hello hello = 1;
+    Welcome welcome = 2;
+    Error error = 3;
+    OpenTunnel open_tunnel = 4;
+    TunnelOpened tunnel_opened = 5;
+    CloseTunnel close_tunnel = 6;
+    Notice notice = 7;
+    GoAway go_away = 8;
+    Ping ping = 9;
+    Pong pong = 10;
+  }
+}
