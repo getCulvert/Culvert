@@ -2,9 +2,11 @@
 # GitHub release (archives, checksums, cosign signature, SBOMs), the Homebrew
 # tap and ghcr.io/getculvert/culvert, then npm/publish.mjs publishes npm.
 #
-# Secrets: HOMEBREW_TAP_TOKEN (contents:write on getCulvert/homebrew-tap),
-# NPM_TOKEN (publish rights on the @getculvert scope). GITHUB_TOKEN covers the
-# release and ghcr.io; cosign signs keylessly with this workflow's identity.
+# Secrets: HOMEBREW_TAP_TOKEN (contents:write on getCulvert/homebrew-tap).
+# GITHUB_TOKEN covers the release and ghcr.io; cosign signs keylessly with this
+# workflow's identity. npm publishes through trusted publishing (OIDC): each
+# @getculvert package lists getCulvert/Culvert, workflow release.yml and
+# environment release as its trusted publisher, so there is no npm token.
 name: release
 on:
   push:
@@ -46,10 +48,10 @@ jobs:
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
+      - name: npm with trusted publishing support
+        run: npm install -g npm@^11.5.1
       - name: publish npm packages
         run: node npm/publish.mjs "${GITHUB_REF_NAME#v}"
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       - name: smoke-test the published npm package
         run: |
           sleep 30

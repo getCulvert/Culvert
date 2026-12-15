@@ -230,7 +230,7 @@ go run github.com/bufbuild/buf/cmd/buf@latest generate
 <details>
 <summary>Releasing</summary>
 
-Push a `v*` tag. The [release workflow](.github/workflows/release.yml) runs GoReleaser, which publishes the archives, `checksums.txt` with a keyless Sigstore signature, SBOMs, the Homebrew cask and the Docker image. It then publishes `@getculvert/culvert` and its platform packages to npm with provenance. Required secrets: `HOMEBREW_TAP_TOKEN`, `NPM_TOKEN`.
+Push a `v*` tag. The [release workflow](.github/workflows/release.yml) runs GoReleaser, which publishes the archives, `checksums.txt` with a keyless Sigstore signature, SBOMs, the Homebrew cask and the Docker image. It then publishes `@getculvert/culvert` and its platform packages to npm with provenance. Required secret: `HOMEBREW_TAP_TOKEN`. npm publishes through [trusted publishing](https://docs.npmjs.com/trusted-publishers), so there is no npm token.
 
 To try a release locally without publishing:
 
