@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync/atomic"
 	"testing"
 
@@ -55,9 +56,13 @@ func TestFileFallbackIsPrivate(t *testing.T) {
 	if where != filepath.Join(dir, "credentials") {
 		t.Fatalf("where: %s", where)
 	}
-	st, _ := os.Stat(where)
-	if st.Mode().Perm() != 0o600 {
-		t.Fatalf("mode %v", st.Mode().Perm())
+	// Windows has no Unix modes (every file reports 0666); access there comes
+	// from the profile directory's ACL.
+	if runtime.GOOS != "windows" {
+		st, _ := os.Stat(where)
+		if st.Mode().Perm() != 0o600 {
+			t.Fatalf("mode %v", st.Mode().Perm())
+		}
 	}
 	if tok, src, _ := Resolve(""); tok != "cul_file" || src != "credentials file" {
 		t.Fatalf("got %s %s", tok, src)
