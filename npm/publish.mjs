@@ -5,8 +5,10 @@
 //
 //   node npm/publish.mjs <version> [--dry-run]
 //
-// Run after `goreleaser release`; publishing needs NPM_TOKEN. Packages are
-// published with provenance from GitHub Actions.
+// Run after `goreleaser release`. In GitHub Actions it publishes through npm
+// trusted publishing (OIDC, no token) with provenance; locally, run `npm login`
+// first. A package version that is already on npm is skipped, so a run can be
+// repeated safely.
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync, chmodSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -36,7 +38,22 @@ const dist = join(root, "dist");
 const out = join(root, "dist", "npm");
 rmSync(out, { recursive: true, force: true });
 
+const onNpm = (name) => {
+  try {
+    return execFileSync("npm", ["view", `${name}@${version}`, "version", "--prefer-online"], { stdio: ["ignore", "pipe", "ignore"] }).toString().trim() === version;
+  } catch {
+    return false; // E404: not published (or not visible yet)
+  }
+};
+
+let published = 0;
 const publish = (dir) => {
+  const name = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).name;
+  if (onNpm(name)) {
+    console.log(`skip ${name}@${version}: already on npm`);
+    return;
+  }
+  published++;
   const args = ["publish", dir, "--access", "public", "--tag", tag];
   if (process.env.GITHUB_ACTIONS) args.push("--provenance");
   if (dry) args.push("--dry-run");
@@ -88,4 +105,4 @@ pkg.version = version;
 pkg.optionalDependencies = Object.fromEntries(platforms.map((p) => [`@getculvert/culvert-${p.suffix}`, version]));
 writeFileSync(join(main, "package.json"), JSON.stringify(pkg, null, 2) + "\n");
 publish(main);
-console.log(`published ${platforms.length + 1} packages at ${version} (${tag})${dry ? " [dry run]" : ""}`);
+console.log(`published ${published} of ${platforms.length + 1} packages at ${version} (${tag})${dry ? " [dry run]" : ""}`);
